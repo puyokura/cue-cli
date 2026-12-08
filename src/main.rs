@@ -64,7 +64,8 @@ PHONE AND TWO-STEP VERIFICATION
   phone password --number <n>          log in with a password (stdin when omitted)
   phone reset --id <v> --code <c>      set a new password (stdin)
   mfa <status|totp-start|totp-finish|enable|disable|codes|login-methods>
-  mfa <passkeys|passkey-start|passkey-finish|passkey-delete>
+      [--flow <id>] [--code <digits>]
+  mfa <passkeys|passkey-start|passkey-finish|passkey-delete> [--name <label>]
 
 CHAT AND SESSIONS
   sessions [--limit n]                 list sessions
@@ -90,7 +91,7 @@ LOW LEVEL
   discover <service> <method>... [--confirm]
                                        probe whether Connect routes exist
   coverage                             read-only survey of the authenticated surface
-  methods                              print the static RPC inventory path
+  methods [--list]                     count the compiled-in RPC inventory, or print it
   version                              print the version
   mcp                                  serve MCP over stdio
 
@@ -566,3 +567,5 @@ pub fn write_state(path: &Path, contents: &str) -> Result<(), String> {
 pub fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
 }
+
+
