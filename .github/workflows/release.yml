@@ -91,12 +91,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # Release notes are this tag's section of the changelog, not the whole
+          # file: publishing every past entry again makes each release read as
+          # a re-announcement of everything that came before.
+          version="${GITHUB_REF_NAME#v}"
+          awk -v want="## ${version}" '
+            index($0, want) == 1 { on = 1 }
+            on && /^## / && index($0, want) != 1 { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          notes=release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "no section for ${version} in CHANGELOG.md; using the whole file"
+            notes=CHANGELOG.md
+          fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "release $GITHUB_REF_NAME exists; uploading assets only"
+            echo "release $GITHUB_REF_NAME exists; updating notes and assets"
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$notes"
           else
-            gh release create "$GITHUB_REF_NAME" \
-              --title "$GITHUB_REF_NAME" \
-              --notes-file CHANGELOG.md
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$notes"
           fi
           gh release upload "$GITHUB_REF_NAME" artifacts/*.tar.gz artifacts/*.zip --clobber
 
