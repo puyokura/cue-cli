@@ -19,7 +19,7 @@ def read(path, encoding="utf-8"):
 
 
 def count_inventory():
-    lines = [ln.strip() for ln in read("docs/rpc-inventory.txt").splitlines()]
+    lines = [ln.strip() for ln in read("crates/cue-cli/src/inventory.txt").splitlines()]
     return sum(1 for ln in lines if ln.startswith("/"))
 
 
@@ -81,4 +81,5 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
