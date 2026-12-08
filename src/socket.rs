@@ -87,7 +87,6 @@ fn decode_sio(rest: &str) -> Frame {
 
 /// Open the socket, join the default namespace, and relay frames until the
 /// deadline or `max_frames` is reached.
-#[allow(dead_code)]
 pub fn run(
     base_ws: &str,
     token: Option<&str>,
@@ -236,3 +235,4 @@ fn urlencode(s: &str) -> String {
     }
     out
 }
+
