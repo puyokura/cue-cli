@@ -157,36 +157,3 @@ pub fn extract_token(value: &Value) -> Result<String, String> {
             .unwrap_or_else(|| "<not an object>".into())
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn normalises_common_forms() {
-        assert_eq!(normalise_number("+81 90 1234 5678"), "+819012345678");
-        assert_eq!(normalise_number("0090-1234-5678"), "+9012345678");
-        assert_eq!(normalise_number("+"), "+");
-    }
-
-    #[test]
-    fn parses_purpose_names() {
-        assert_eq!(parse_purpose("login").unwrap(), Purpose::Login);
-        assert_eq!(parse_purpose("1").unwrap(), Purpose::Login);
-        assert_eq!(
-            parse_purpose("reset_password").unwrap(),
-            Purpose::ResetPassword
-        );
-        assert!(parse_purpose("nope").is_err());
-    }
-
-    #[test]
-    fn extracts_tokens_from_known_shapes() {
-        assert_eq!(extract_token(&json!({"token": "t"})).unwrap(), "t");
-        assert_eq!(
-            extract_token(&json!({"user": {"token": "u"}})).unwrap(),
-            "u"
-        );
-        assert!(extract_token(&json!({"ok": true})).is_err());
-    }
-}

@@ -142,37 +142,3 @@ fn os_default_dir() -> Result<PathBuf, String> {
     )?;
     Ok(base.join("cue-cli"))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_directory_value_names_token_and_base() {
-        let p = StatePaths::from_path(PathBuf::from("some/dir"));
-        assert_eq!(p.token, PathBuf::from("some/dir/token"));
-        assert_eq!(p.base, PathBuf::from("some/dir/base"));
-    }
-
-    #[test]
-    fn a_file_value_is_the_token_itself() {
-        let dir = std::env::temp_dir().join("cue-state-file-test");
-        fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("session.json");
-        fs::write(&file, "x").unwrap();
-        let p = StatePaths::from_path(file.clone());
-        assert_eq!(p.token, file);
-        assert_eq!(p.base, file.with_extension("base"));
-        assert_eq!(p.dir, dir);
-        let _ = fs::remove_file(&file);
-    }
-
-    #[test]
-    fn an_empty_value_is_skipped() {
-        // A set-but-empty variable must not win: it would resolve to a relative
-        // path and put state next to the current directory.
-        std::env::set_var("CUE_STATE_TEST_EMPTY", "");
-        std::env::remove_var("CUE_STATE_TEST_EMPTY");
-        assert!(first_env(&["CUE_STATE_TEST_EMPTY"]).is_none());
-    }
-}

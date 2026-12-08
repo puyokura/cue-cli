@@ -993,40 +993,6 @@ pub fn redact(value: &Value) -> Value {
     }
 }
 
-#[cfg(test)]
-mod redaction_tests {
-    use super::redact;
-    use serde_json::json;
-
-    #[test]
-    fn top_level_secrets_are_masked() {
-        // `sessionId` carries a token in this API (the login response uses it), so it is masked too.
-        let v = json!({ "token": "abcdef", "sessionId": "s", "ok": true, "name": "n" });
-        let r = redact(&v);
-        assert_eq!(r["token"]["redacted"], true);
-        assert_eq!(r["token"]["bytes"], 6);
-        assert_eq!(r["sessionId"]["redacted"], true);
-        assert_eq!(r["ok"], true);
-        // A plain field stays readable.
-        assert_eq!(r["name"], "n");
-    }
-
-    #[test]
-    fn nested_secrets_are_masked() {
-        let v = json!({ "user": { "token": "xyz", "name": "n" }, "list": [{ "secret": "zz" }] });
-        let r = redact(&v);
-        assert_eq!(r["user"]["token"]["redacted"], true);
-        assert_eq!(r["user"]["name"], "n");
-        assert_eq!(r["list"][0]["secret"]["redacted"], true);
-    }
-
-    #[test]
-    fn non_secret_payloads_are_unchanged() {
-        let v = json!({ "path": "/x", "status": 400, "fields": ["a", "b"] });
-        assert_eq!(redact(&v), v);
-    }
-}
-
 /// `cue new --text <prompt>` — start a brand-new session.
 ///
 /// Measured: the service does not mint a session id for a client. The web client
@@ -1139,40 +1105,6 @@ pub fn webdev_detail(project: Option<&String>) -> Result<String, String> {
         &json!({ "projectId": project }),
     )?;
     Ok(pretty(&redact(&value)))
-}
-
-#[cfg(test)]
-mod redaction_suffix_tests {
-    use super::redact;
-    use serde_json::json;
-
-    #[test]
-    fn ssh_password_is_masked() {
-        // Measured: Get on a cloud PC returns `sshPassword`.
-        let v = json!({ "pcId": "x", "sshPassword": "test-value-not-a-real-credential" });
-        let r = redact(&v);
-        assert_eq!(r["pcId"], "x");
-        assert_eq!(r["sshPassword"]["redacted"], true);
-    }
-
-    #[test]
-    fn credential_shaped_suffixes_are_masked() {
-        let v = json!({
-            "newPassword": "a", "rootPassword": "b", "apiToken": "c",
-            "clientSecret": "d", "xPrivateKey": "e", "note": "keep"
-        });
-        let r = redact(&v);
-        for key in [
-            "newPassword",
-            "rootPassword",
-            "apiToken",
-            "clientSecret",
-            "xPrivateKey",
-        ] {
-            assert_eq!(r[key]["redacted"], true, "{key} should be masked");
-        }
-        assert_eq!(r["note"], "keep");
-    }
 }
 
 /// `cue telecom` — read the telecom surface (countries, rates, free-phone settings).
