@@ -235,4 +235,3 @@ fn urlencode(s: &str) -> String {
     }
     out
 }
-
