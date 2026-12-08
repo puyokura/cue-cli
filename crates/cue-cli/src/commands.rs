@@ -318,38 +318,30 @@ pub fn raw(method: Option<&String>, hex: Option<&String>) -> Result<String, Stri
     ))
 }
 
-/// `cue methods` — report the static RPC inventory.
+/// The static RPC inventory, compiled into the binary.
 ///
-/// The inventory lives beside the source, not inside the binary, so the path is
-/// reported as given rather than as a host-absolute path: a published tool
-/// should not print the build machine's directory layout.
+/// It used to be read from a path built on `CARGO_MANIFEST_DIR` at run time, so
+/// the distributed binaries failed with "No such file or directory": the build
+/// machine's directory is not on the user's disk and `docs/` was never shipped.
+const INVENTORY: &str = include_str!("inventory.txt");
+
+/// `cue methods` — report the static RPC inventory count.
 pub fn methods() -> Result<String, String> {
-    let relative = "docs/rpc-inventory.txt";
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(relative);
-    let text = fs::read_to_string(&path)
-        .map_err(|e| format!("read {relative} (looked at {}): {e}", path.display()))?;
-    let count = text.lines().filter(|l| l.trim().starts_with('/')).count();
-    Ok(json!({ "inventory": relative, "methods": count }).to_string())
+    let count = INVENTORY
+        .lines()
+        .filter(|l| l.trim().starts_with('/'))
+        .count();
+    Ok(json!({ "inventory": "embedded", "methods": count }).to_string())
 }
 
 /// The same inventory, counted and returned in full.
-///
-/// `methods` prints where the list lives; this returns the list, which is what a
-/// caller that cannot read the repository needs.
 pub fn methods_list() -> Result<String, String> {
-    let relative = "docs/rpc-inventory.txt";
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(relative);
-    let text = fs::read_to_string(&path).map_err(|e| format!("read {relative}: {e}"))?;
-    let rows: Vec<&str> = text
+    let rows: Vec<&str> = INVENTORY
         .lines()
         .map(str::trim)
         .filter(|l| l.starts_with('/'))
         .collect();
-    Ok(json!({ "inventory": relative, "count": rows.len(), "methods": rows }).to_string())
+    Ok(json!({ "inventory": "embedded", "count": rows.len(), "methods": rows }).to_string())
 }
 
 /// Namespace-level Socket.IO observation. Prints one line per frame; the

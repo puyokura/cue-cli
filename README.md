@@ -13,7 +13,7 @@ Cue の API を独立クライアントから扱うための解析成果物と C
 | `docs/protocol.md` | 転送方式・認証・RPC/REST/WebSocket の実測仕様 |
 | `docs/auth-status.md` | 認証経路ごとの実測結果と、通らない理由 |
 | `docs/probe-log.md` | 全 probe の再現手順と観測値 |
-| `docs/rpc-inventory.txt` | 静的抽出した RPC 252 本の全数 |
+| `crates/cue-cli/src/inventory.txt` | 静的抽出した RPC 252 本の全数（バイナリに埋め込み） |
 | `docs/rpc-fields.tsv` | サーバのバリデーション応答から復号した実フィールド名 |
 | `docs/rest-routes.txt` | Web クライアントの REST route + method + request schema |
 | `crates/cue-cli/` | Rust 製 CLI（Connect RPC の JSON / proto、Socket.IO チャット） |
@@ -154,6 +154,7 @@ AGPL-3.0-or-later。全文は `LICENSE`、各ソースファイルの先頭に
 - 各商標はそれぞれの所有者に帰属する。サービスの利用には当該サービスの利用規約が適用される。
 - 同梱・参照している第三者コンポーネントのライセンスは `Cargo.lock` の各クレートに従う
   （本リポジトリのコードは MIT/Apache-2.0 のクレートを依存として使うのみで、取り込みはしていない）。
+
 
 
 
