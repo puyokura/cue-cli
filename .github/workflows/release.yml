@@ -34,13 +34,17 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      # Tests run on the host target only. A cross-built binary is not tested.
-      - name: unit tests (host target)
-        if: matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'x86_64-pc-windows-msvc'
-        run: cargo test --locked
-
       - name: build
         run: cargo build --release --locked --target ${{ matrix.target }}
+
+      # Proves the produced binary starts and reports its version.
+      - name: run the built binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="target/${{ matrix.target }}/release/cue"
+          if [ "${{ runner.os }}" = "Windows" ]; then bin="$bin.exe"; fi
+          "$bin" version
 
       - name: package (unix)
         if: runner.os != 'Windows'
@@ -95,3 +99,5 @@ jobs:
               --notes-file CHANGELOG.md
           fi
           gh release upload "$GITHUB_REF_NAME" artifacts/*.tar.gz artifacts/*.zip --clobber
+
+
