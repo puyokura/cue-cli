@@ -1,10 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Minimal MCP (Model Context Protocol) server over stdio.
-//!
-//! Implements `initialize`, `tools/list` and `tools/call`. Each `tools/call` runs
-//! on its own thread, so a slow tool (a session join, a prompt round trip) does not
-//! delay a later quick request: the read loop keeps reading and responses are
-//! written as they finish, serialised by a stdout mutex.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -14,10 +8,6 @@ use std::sync::{Arc, Mutex};
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
 /// Constraints a caller needs before choosing tools.
-///
-/// A wrong first assumption costs a wasted turn: which surface carries what,
-/// where credentials live, and which commands change remote state. This is
-/// returned by `initialize`, so it is read before `tools/list`.
 pub const CUE_INSTRUCTIONS: &str = "\
 Cue (Cue+ by Manus) tools, an independent AGPL-3.0 client for the Cue service.
 
@@ -130,12 +120,6 @@ fn arg_num(args: &Value, key: &str) -> Option<String> {
 }
 
 /// Refuse a tool call that changes remote state unless the caller said so.
-///
-/// The CLI gate (`--confirm`) and this one are the same rule; they differ only
-/// in spelling. A machine-facing caller is not trusted more than a human one,
-/// so a tool that writes has to receive `"confirm": true` — and the value has to
-/// be the boolean, not the string "true", so an obvious scripting mistake
-/// (`"confirm": "false"`) is a rejection rather than consent.
 fn require_confirm(args: &Value, tool: &str, why: &str) -> Result<(), String> {
     match args.get("confirm") {
         Some(Value::Bool(true)) => Ok(()),
@@ -179,9 +163,6 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "cue_rpc" => {
             let method = arg_str(args, "method").ok_or("method is required")?;
-            // The same gate as the CLI. A machine-facing caller is not trusted
-            // more than a human one; it has to say `confirm: true` for a
-            // state-changing method exactly as `--confirm` does.
             if crate::body::state_changing_method(method)
                 && args.get("confirm").and_then(Value::as_bool) != Some(true)
             {
@@ -314,16 +295,12 @@ pub fn serve() -> Result<String, String> {
                 );
             }
             // A liveness check the client may send at any time. It must answer
-            // even while a slow tool is running, which the threaded design
-            // already guarantees.
             "ping" => {
                 write_message(
                     &stdout_lock,
                     &json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
                 );
             }
-            // Notifications carry no id and are answered above; this arm keeps
-            // an explicit acknowledgement from being sent twice.
             "notifications/initialized" | "initialized" => {}
             "tools/list" => {
                 write_message(
@@ -343,7 +320,6 @@ pub fn serve() -> Result<String, String> {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 let lock = Arc::clone(&stdout_lock);
-                // Long tools run off the read loop so later requests stay responsive.
                 handles.push(std::thread::spawn(move || {
                     let outcome = call_tool(&name, &args);
                     let result = match outcome {

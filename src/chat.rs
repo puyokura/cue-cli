@@ -1,31 +1,8 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Chat gateway frames over the Socket.IO `message` event.
-//!
-//! Facts taken from the shipped Android client and the web client bundle
-//! (`docs/protocol.md` §6, §8):
-//!
-//! * Outgoing payloads are **snake_case** (the web client runs
-//!   `convertObjectNames("server", payload)` = camelCase → snake_case).
-//! * Incoming payloads are snake_case too and are converted to camelCase on
-//!   receipt, so the wire side is snake_case in both directions.
-//! * A prompt is `{"type":"user_message", "session_id": ..., "content": ...,
-//!   "message_type":"text", "task_mode":"standard", "contents":[...],
-//!   "attachments":[], "delivery_mode":"interrupt", "id":..., "timestamp":...}`.
-//! * Session subscription is `{"type":"join_session","session_id":...,
-//!   "last_message_id":"new_session","version":2}`.
-//! * Replies arrive as `{"type":"event","session_id":...,"event":{...}}` while
-//!   streamed progress is a `chat` event with a matching `id`.
 
 use serde_json::{json, Map, Value};
 
-/// Recursively normalise every object key to snake_case.
-/// Normalise a frame for the wire.
-///
-/// Measured correction: the chat gateway accepts **camelCase** keys on the wire,
-/// not snake_case. A snake_case `user_message` is answered with
-/// `agent_error code=1 "You are not allowed to perform this action."`, while the
-/// same payload in camelCase is accepted and the agent replies. (The web client's
-/// internal `convertObjectNames` call is a store-level transform, not a wire one.)
+// Wire keys are camelCase; the gateway answers an error to snake_case.
 pub fn to_wire(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
@@ -88,8 +65,6 @@ pub fn user_message(
         payload["countryIsoCode"] = Value::from(iso);
     }
     // The web client always sends `extData`. Measured: a payload without it is
-    // accepted once the keys are camelCase, but the fields below are what the
-    // client normally sends and they pin the deployment target to a sandbox.
     payload["extData"] = json!({
         "mode": "standard",
         "executionTarget": { "kind": "sandbox" },
@@ -126,15 +101,11 @@ pub fn timestamp_ms() -> u64 {
 
 /// A 22-character identifier in the same shape the client generates
 /// (`Date.now().toString(36).substring(3)` + random base36). It identifies the
-/// message within the session; uniqueness, not secrecy, is what matters.
 pub fn message_id() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     // Measured: the server rejects ids that are not exactly 22 base62 characters
-    // ("data/user_message/id must match pattern ^[A-Za-z0-9]{22}$"). The web client
-    // builds one from the millisecond timestamp in base36 plus random padding; a
-    // 64-bit nanosecond value plus a counter is unique and always 22 digits.
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)

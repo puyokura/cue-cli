@@ -1,9 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! One chat-socket session: connect, authenticate, optionally join a session,
 //! optionally post a prompt, then stream the server's event frames.
-//!
-//! Frame shapes come from the shipped Android client and the web bundle; see
-//! `docs/protocol.md` §6 and §8. Wire keys are snake_case in both directions.
 
 use std::time::{Duration, Instant};
 
@@ -222,7 +218,6 @@ fn record_event(name: &str, args: &Value, outcome: &mut Outcome, out: &mut dyn F
     let payload = args.get(0).cloned().unwrap_or(Value::Null);
     let kind = payload.get("type").and_then(Value::as_str).unwrap_or("");
 
-    // Server frames are `{"type":"event","sessionId":...,"event":{...}}`.
     if kind == "event" {
         let event = payload.get("event").cloned().unwrap_or(Value::Null);
         let event_type = event.get("type").and_then(Value::as_str).unwrap_or("");

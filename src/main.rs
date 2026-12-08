@@ -1,12 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Cue CLI — independent client for the Cue service.
-//!
-//! Wire protocol facts are taken from the shipped Android client and confirmed
-//! by live probes (see docs/protocol.md):
-//!   * Connect RPC over POST /<package>.<Service>/<Method>
-//!   * `connect-protocol-version: 1`
-//!   * unary JSON (`application/json`) and unary proto (`application/proto`)
-//!   * `authorization: Bearer <token>` where the token is service-issued
 
 use std::collections::HashMap;
 use std::env;
@@ -223,9 +215,6 @@ fn main() {
     }
 
     // Global flags may precede the command (`--state DIR status`,
-    // `--state=DIR status`). The `=` form has to be handled here as well: after
-    // the command the parser splits it, before the command this loop is the
-    // parser, and the two positions must not disagree.
     let mut prefix: Vec<String> = Vec::new();
     let mut index = 0usize;
     while index < raw.len() {
@@ -261,19 +250,13 @@ fn main() {
     let rest: Vec<String> = prefix.into_iter().chain(remaining[1..].to_vec()).collect();
     let args = cli::Args::parse(&rest);
 
-    // `--state` redirects the state path before anything reads it, and it wins
-    // over both environment spellings. An empty value would fall through to the
-    // OS default, which looks like it worked while reading a directory the
-    // caller did not name — so it is rejected here.
     if let Some(path) = args.flag("state") {
         if path.trim().is_empty() {
             eprintln!("error: --state needs a path");
             std::process::exit(2);
         }
-        // Safety: this runs before any other thread exists.
         env::set_var("CUE_STATE", path);
         // The flag wins, so a lower-priority variable that happens to be empty
-        // must not block it.
         env::remove_var("CUE_MCP_STATE");
     }
 
@@ -288,37 +271,19 @@ fn main() {
         std::process::exit(2);
     }
 
-    // An explicit help request is a read of the usage text, not a request to run
-    // the command. It has to win over every gate, otherwise `mfa disable --help`
-    // tries to disable MFA while printing how to use it.
-    // An unknown command is a usage error, and --help does not change that: a
-    // typo plus `--help` must not read as a successful request for help.
     if !is_known_command(&command) {
         eprintln!("unknown command: {command}");
         usage();
     }
 
-    // `-h` is help wherever it appears; treating only `--help` as help meant
-    // `webdev-deploy ... -h` performed the deploy instead of printing usage.
     if args.has("help") || args.has("h") {
         usage_ok();
     }
 
-    // A command that can change remote state has to say so. Argument validation
-    // runs first, so `webdev-deploy` with no --project reports the missing
-    // argument instead of asking for --confirm on a call that cannot start.
     if let Err(err) = require_arguments(&command, &args) {
         eprintln!("error: {err}");
         std::process::exit(2);
     }
-    // Consent has to be unmistakable. Three shapes keep going wrong in scripts:
-    //   --confirm=false     a flag with a value
-    //   --confirm false     a switch plus a trailing word
-    //   --confirm ""        a switch plus an empty token (the unset-variable case)
-    // Only a bare `--confirm` that ends the command line counts, so nothing can
-    // follow it and be read as an answer. A trailing token is refused whatever
-    // it says, which makes the rule a shape rule rather than a word list:
-    // `cue rpc <method> --confirm`, not `cue rpc --confirm <method>`.
     let confirmed = args.has("confirm") && args.flag("confirm").is_none();
     if args.has("confirm") && !args.confirm_is_last() {
         eprintln!(
@@ -415,9 +380,6 @@ fn main() {
 }
 
 /// Arguments that must be present before any work starts.
-///
-/// A missing required argument is a usage error, not a runtime failure, so it
-/// exits 2 and never reaches the network or the confirm gate.
 fn require_arguments(command: &str, args: &cli::Args) -> Result<(), String> {
     let required: &[(&str, &str)] = match command {
         "webdev-deploy" => &[
@@ -452,9 +414,6 @@ fn legacy_flags(args: &cli::Args) -> HashMap<String, String> {
 
 fn status_output(args: &cli::Args) -> String {
     let value = doctor::status();
-    // A broken state path is the answer to "why is this not working", so it has
-    // to be visible in text mode and has to set the exit code; otherwise a
-    // caller sees a tidy report and assumes the CLI is healthy.
     let state_error = value
         .get("state_error")
         .and_then(Value::as_str)
@@ -479,7 +438,6 @@ fn status_output(args: &cli::Args) -> String {
     let ok = identity.get("ok").and_then(Value::as_bool).unwrap_or(false);
     let mut out = String::new();
     if let Some(err) = state_error {
-        // First line, because it invalidates everything below it.
         out.push_str(&format!("state_error: {err}\n"));
     }
     out.push_str(&format!("state_path: {state_path}\n"));
@@ -510,8 +468,6 @@ fn status_output(args: &cli::Args) -> String {
 fn doctor_output(args: &cli::Args) -> String {
     let live = args.has("live");
     let report = doctor::run(live);
-    // A doctor a script cannot read is half a doctor: exit non-zero when any
-    // check failed, the same way the Muse baseline does.
     if report.failed() {
         if args.has("json") {
             println!("{}", pretty(&report.to_json(live)));
@@ -553,7 +509,6 @@ pub(crate) fn restrict_path(path: &Path) -> Result<(), String> {
 }
 
 /// Write a state file atomically with restrictive permissions.
-/// A partially written token file would be worse than none.
 pub fn write_state(path: &Path, contents: &str) -> Result<(), String> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, contents).map_err(|e| format!("write {}: {e}", tmp.display()))?;
@@ -567,5 +522,3 @@ pub fn write_state(path: &Path, contents: &str) -> Result<(), String> {
 pub fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
 }
-
-

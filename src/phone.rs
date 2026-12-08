@@ -1,16 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Phone (SMS) authentication, the native login path the Android client uses.
-//!
-//! Measured contract (see docs/auth-status.md):
-//!
-//! * `x-product-name: manus-agents` is required. Without it every phone call
-//!   answers `403 / 400232 "Phone authentication is not available for this
-//!   account"`; with it the same call proceeds to real validation.
-//! * `SendCuePhoneCode{phone_number, purpose}` -> `{verificationId,
-//!   expiresInSeconds, retryAfterSeconds}`. `purpose` 1 = login, 2 = reset.
-//! * `LoginCueByPhoneCode{verification_id, code}` -> session token.
-//! * `LoginCueByPhonePassword{phone_number, password}` -> session token.
-//! * Rate limits surface as `429 / 400233 "Too many attempts"`.
 
 use serde_json::{json, Value};
 
@@ -48,10 +36,6 @@ pub fn parse_purpose(s: &str) -> Result<Purpose, String> {
 }
 
 /// Normalise a phone number to the E.164 form the service expects.
-///
-/// The service accepts `+<country><number>`; `00` prefixes are converted and
-/// separators are stripped. Anything else is passed through unchanged so the
-/// server's own validation message reaches the caller.
 pub fn normalise_number(raw: &str) -> String {
     let trimmed: String = raw
         .chars()

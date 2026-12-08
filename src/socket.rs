@@ -1,15 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Socket.IO (Engine.IO v4) client for `wss://api.manus.im`.
-//!
-//! Observed behaviour (see docs/protocol.md §6):
-//!   * `GET /socket.io/?EIO=4&transport=websocket` upgrades to 101
-//!   * server sends `0{"sid":...,"pingInterval":15000,"pingTimeout":20000,...}`
-//!   * client sends `40{"token":<bearer>}` to join the default namespace
-//!   * server answers `44{"message":"Invalid Token"}` when the token is bad
-//!
-//! Engine.IO packet prefixes: `0` open, `1` close, `2` ping, `3` pong, `4`
-//! message. Inside a message packet, Socket.IO prefixes are `0` connect, `1`
-//! disconnect, `2` event, `3` ack, `4` error. Events carry a JSON array.
 
 use std::time::{Duration, Instant};
 

@@ -1,14 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Connect RPC transport for api.manus.im.
-//!
-//! Observed behaviour (see docs/protocol.md): a POST with
-//! `connect-protocol-version: 1` and `content-type: application/json` returns
-//! a JSON body on success and a Connect error object on failure. Unary proto
-//! works with `content-type: application/proto` and returns a binary body.
-//!
-//! HTTP status is not treated as a transport error here: Connect encodes
-//! failures in the body (`{"code":"...","message":"..."}`), so the status must
-//! be read alongside the payload.
 
 use serde_json::Value;
 use std::time::Duration;
@@ -17,11 +7,7 @@ use std::time::Duration;
 pub const DEFAULT_BASE: &str = "https://api.manus.im";
 
 /// Product identity the service uses to enable its native client surface.
-///
-/// Measured: without this header `SendCuePhoneCode` answers
-/// `403 / 400232 "Phone authentication is not available for this account"`;
-/// with `x-product-name: manus-agents` the same call proceeds to phone-number
-/// validation. The value is the one the Android client sends.
+// Mandatory: without it the phone RPCs answer 403 with code 400232.
 pub const PRODUCT_NAME: &str = "manus-agents";
 
 fn agent() -> ureq::Agent {
@@ -72,8 +58,6 @@ fn connect_error(status: u16, body: &str) -> String {
     match serde_json::from_str::<Value>(body) {
         Ok(v) => {
             let code = v.get("code").and_then(Value::as_str).unwrap_or("-");
-            // The service wraps its real reason in `details[].debug.message` and puts only
-            // an opaque `Error<NNNN>` in `message`. Prefer the debug message when present.
             let mut message = v
                 .get("message")
                 .and_then(Value::as_str)
@@ -176,9 +160,6 @@ pub fn call_proto(
 }
 
 /// Resolve the origin, or explain why it cannot be resolved.
-///
-/// `doctor` needs the reason rather than a silent default, so this returns a
-/// Result instead of falling back like `resolve_base` does.
 pub fn resolve_base_or_env() -> Result<String, String> {
     if let Ok(b) = std::env::var("CUE_BASE_URL") {
         let trimmed = b.trim();
@@ -197,7 +178,6 @@ fn truncate(s: &str, max: usize) -> String {
 }
 
 /// GET one REST route under `/api/*` with the stored token.
-/// These routes are not Connect RPC and return plain JSON.
 pub fn get_rest(base: &str, path_and_query: &str, token: Option<&str>) -> Result<Value, String> {
     use std::time::Duration;
     let url = format!("{base}{path_and_query}");

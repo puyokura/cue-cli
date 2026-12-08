@@ -1,22 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Where the CLI keeps its token and base URL.
-//!
-//! Resolution order, first non-empty wins:
-//!
-//! 1. `--state PATH` (handled by the caller, which sets `CUE_STATE`)
-//! 2. `CUE_STATE`
-//! 3. `CUE_MCP_STATE` (the sibling-CLI spelling; `muse` and `pickle` accept it)
-//! 4. the OS config directory
-//!
-//! A value may name either a **directory** or a **file**. Both spellings work
-//! and mean the same thing once resolved:
-//!
-//! * directory → token at `<dir>/token`, base at `<dir>/base`
-//! * file       → that file is the token (<file>), base at `<file>.base`
-//!
-//! The file spelling exists because the sibling CLIs take a session **file**
-//! path; refusing it here would make one env var mean different things across
-//! the three tools.
 
 use std::fs;
 use std::path::PathBuf;
@@ -34,10 +16,6 @@ impl StatePaths {
         let candidate = first_env(&["CUE_STATE", "CUE_MCP_STATE"]);
         let raw = match candidate {
             Some(value) => PathBuf::from(value),
-            // A set-but-empty variable is a mistake, not a request for the OS
-            // default: silently using a directory the caller did not name looks
-            // like it worked. Only the variable that would win is checked, so a
-            // lower-priority empty value cannot block a higher one.
             None => match empty_env_var() {
                 Some(name) => {
                     return Err(format!(
@@ -52,9 +30,6 @@ impl StatePaths {
 
     fn from_path(raw: PathBuf) -> Self {
         if raw.is_file() {
-            // A bare filename has an empty parent; reporting `dir` as "" then
-            // prints a blank path. Fall back to "." so the report names the
-            // directory the caller is actually in.
             let dir = match raw.parent() {
                 Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
                 _ => PathBuf::from("."),
@@ -102,10 +77,6 @@ impl StatePaths {
 }
 
 /// Whether a state variable was set to an empty value.
-///
-/// An empty value used to be skipped silently, which put the state in the OS
-/// default directory while the caller believed they had redirected it. A set-but
-/// empty variable is a mistake worth reporting, not a request for the default.
 pub fn empty_env_var() -> Option<String> {
     for name in ["CUE_STATE", "CUE_MCP_STATE"] {
         if let Ok(value) = std::env::var(name) {

@@ -1,13 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Health checks that answer "why is this not working" without guessing.
-//!
-//! Every check is independent and reports its own result, so a failure names the
-//! layer that broke instead of collapsing into one error. Nothing here changes
-//! state: the live checks are read-only RPCs, and the local checks only look at
-//! the state directory.
-//!
-//! Identifiers are never printed. A check reports counts and booleans, because
-//! the point of `doctor` is to find the broken layer, not to echo the account.
 
 use serde_json::{json, Value};
 
@@ -114,8 +105,6 @@ impl Report {
 
 fn describe_state(paths: &crate::state::StatePaths) -> Check {
     let token = &paths.token;
-    // Report the same number `auth` reports: the trimmed token length. A raw file
-    // length would disagree by the trailing newline, which reads as a bug.
     let bytes = paths.read_token().map(|s| s.len()).unwrap_or(0);
     let token_exists = bytes > 0;
     let mode = {
@@ -136,8 +125,6 @@ fn describe_state(paths: &crate::state::StatePaths) -> Check {
     } else {
         format!("no token file at {}", token.display())
     };
-    // A check that cannot fail is not a check. A missing state directory is a
-    // warning rather than a failure: the CLI is usable once `login` runs.
     let status = if token_exists {
         Status::Ok
     } else {
@@ -159,17 +146,10 @@ fn describe_auth(has_token: bool, token_bytes: usize) -> Check {
 }
 
 /// Run the local checks, then the live ones when `live` is set.
-///
-/// `live` performs two read-only RPCs: one public (no token) and, when a token
-/// exists, one authenticated. Both are GET-like; nothing here mutates the
-/// account.
 pub fn run(live: bool) -> Report {
     let mut report = Report { checks: Vec::new() };
 
     // Resolve paths without creating anything: `doctor` must be able to report a
-    // missing state directory rather than create it as a side effect. It also has
-    // to honour a file-shaped state path, which `state_dir()` would flatten into
-    // its parent directory and then look for a `token` that is not there.
     let paths = match crate::state_paths() {
         Ok(paths) => Some(paths),
         Err(err) => {
@@ -188,13 +168,8 @@ pub fn run(live: bool) -> Report {
     };
     report.checks.push(describe_auth(has_token, token_bytes));
 
-    // Resolve the origin the same way every command does: a `login --base` value
-    // stored beside the token wins, so the health check probes the host the
-    // commands will actually use.
     let base = crate::commands::resolve_origin();
 
-    // A base that is not an absolute http(s) URL cannot be reached at all, and
-    // saying "ok" would send the caller looking at the token instead.
     let base_check = if base.starts_with("https://") || base.starts_with("http://") {
         Check::new("base", Status::Ok, base.clone())
     } else {
@@ -225,7 +200,6 @@ pub fn run(live: bool) -> Report {
         return report;
     }
 
-    // Public RPC: proves the transport and the product header reach the service.
     report.checks.push(
         match crate::client::call_json(
             &base,
@@ -249,7 +223,6 @@ pub fn run(live: bool) -> Report {
         },
     );
 
-    // Authenticated RPC: proves the token is still accepted by the service.
     if has_token {
         let token = crate::client::stored_token();
         report.checks.push(
@@ -268,10 +241,6 @@ pub fn run(live: bool) -> Report {
                     )
                 }
                 Err(err) => {
-                    // A 5xx means the service is unwell, not that this token is stale;
-                    // so does a transport failure (no HTTP status at all). Only a 4xx
-                    // says "re-login", and telling someone to re-login during an outage
-                    // sends them down the wrong path.
                     if err.starts_with("HTTP 4") {
                         Check::new("identity", Status::Fail, format!("{err}; run `cue login`"))
                     } else {
@@ -290,8 +259,6 @@ pub fn run(live: bool) -> Report {
             .push(Check::new("identity", Status::Skip, "no token to verify"));
     }
 
-    // Region: a second public RPC, so a gateway failure is not confused with one
-    // endpoint being down.
     report.checks.push(
         match crate::client::call_json(
             &base,
@@ -312,10 +279,6 @@ pub fn run(live: bool) -> Report {
 }
 
 /// Status: what the CLI thinks its own state is, without changing anything.
-///
-/// Reported as JSON so a caller can act on it. `signed_in` means a token is
-/// stored, not that the service still accepts it; when a token exists the
-/// result also carries `identity_check` for the live answer.
 pub fn status() -> Value {
     let (state_path, state_error) = match crate::state_paths().map(|p| p.dir) {
         Ok(dir) => (dir.display().to_string(), None),
@@ -348,7 +311,6 @@ pub fn status() -> Value {
       "identity_check": identity_check,
     });
     if let Some(err) = state_error {
-        // A "-" path with no explanation reads like a bug; name the reason.
         out["state_error"] = json!(err);
     }
     out

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Subcommands. Every command prints JSON so output stays machine-readable
 //! and nothing here invents values the service did not return.
 
@@ -68,7 +67,6 @@ pub fn login(token: Option<&String>, base: Option<&String>) -> Result<String, St
     let origin = client::resolve_base(base);
 
     // Verify before persisting: a rejected token must not be left on disk as
-    // if it were a working session.
     let user = client::call_json(&origin, USER_INFO, Some(token), &json!({}))
         .map_err(|e| format!("token rejected, nothing stored: {e}"))?;
 
@@ -186,8 +184,6 @@ pub fn phone(sub: Option<&String>, flags: &HashMap<String, String>) -> Result<St
 }
 
 /// Read one line from stdin without echoing it to the terminal.
-/// Read one line from stdin and return it trimmed. EOF returns `None` so the
-/// caller can decide whether an empty answer is fatal.
 fn read_line(prompt: &str) -> Result<Option<String>, String> {
     eprint!("{prompt}");
     let mut line = String::new();
@@ -211,7 +207,6 @@ fn read_secret(label: &str) -> Result<String, String> {
 
 /// The origin every command uses: a stored `login --base` value first, then
 /// `CUE_BASE_URL`, then the default. `doctor` calls this so its health check
-/// probes the same host the commands will actually use.
 pub fn resolve_origin() -> String {
     base()
 }
@@ -225,8 +220,6 @@ fn base() -> String {
 }
 
 fn authed() -> Result<String, String> {
-    // Report a broken state path before blaming the token: "no token" when the
-    // path itself is unusable sends the caller to `login`, which cannot help.
     crate::state_paths()?;
     client::stored_token().ok_or_else(|| "no token; run `cue login --token <value>`".to_string())
 }
@@ -294,7 +287,6 @@ pub fn rpc_with_body(method: Option<&String>, payload: &Value) -> Result<String,
     };
     let token = client::stored_token();
     let value = client::call_json(&base(), &path, token.as_deref(), payload)?;
-    // `rpc` is the escape hatch: an arbitrary response can carry a live token.
     Ok(pretty(&redact(&value)))
 }
 
@@ -319,10 +311,6 @@ pub fn raw(method: Option<&String>, hex: Option<&String>) -> Result<String, Stri
 }
 
 /// The static RPC inventory, compiled into the binary.
-///
-/// It used to be read from a path built on `CARGO_MANIFEST_DIR` at run time, so
-/// the distributed binaries failed with "No such file or directory": the build
-/// machine's directory is not on the user's disk and `docs/` was never shipped.
 const INVENTORY: &str = include_str!("inventory.txt");
 
 /// `cue methods` — report the static RPC inventory count.
@@ -393,9 +381,6 @@ pub fn watch(
 }
 
 /// Join a session and post one prompt, streaming the server's replies.
-///
-/// Refuses to send without a stored token: the socket accepts an unauthenticated
-/// handshake but rejects the namespace, so a send would produce no result.
 pub fn send(
     session_id: Option<&String>,
     text: Option<&String>,
@@ -436,7 +421,6 @@ pub fn send(
         _ => "wss://api.manus.im".to_string(),
     };
 
-    // The CLI does not know the account's region; the caller may supply it.
     let iso = flags.get("country-iso").map(|s| s.as_str());
 
     let plan = crate::session::Plan {
@@ -501,11 +485,6 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 /// `cue discover <service> <method>` — test whether a Connect route exists.
-///
-/// The service distinguishes a missing route (plain HTTP 404 without a Connect
-/// body) from an existing one (401/400 with a Connect body). That difference is
-/// the only oracle available before authentication, so this command exists to
-/// make the inventory check reproducible instead of ad hoc.
 pub fn discover(service: Option<&String>, methods: &[String]) -> Result<String, String> {
     let service = service.ok_or("discover requires <service> (e.g. user.v1.UserAuthService)")?;
     if methods.is_empty() {
@@ -518,8 +497,6 @@ pub fn discover(service: Option<&String>, methods: &[String]) -> Result<String, 
         match client::call_json(&origin, &path, None, &json!({})) {
             Ok(_) => rows.push(json!({ "method": method, "exists": true, "status": "ok" })),
             Err(err) => {
-                // A bare 404 means the route is absent; a 404 that carries a Connect
-                // body means the route exists and the record was not found.
                 let exists = !err.contains("HTTP 404") || err.contains('[');
                 rows.push(json!({ "method": method, "exists": exists, "detail": err }));
             }
@@ -530,9 +507,6 @@ pub fn discover(service: Option<&String>, methods: &[String]) -> Result<String, 
 
 /// `cue mfa <status|totp-start|totp-finish|enable|disable|codes>`
 ///
-/// Every call needs a session token. The TOTP enrollment sequence is the one
-/// the web client uses: start -> authenticator app shows a 6-digit code ->
-/// finish -> enable (which returns recovery codes).
 pub fn mfa(sub: Option<&String>, flags: &HashMap<String, String>) -> Result<String, String> {
     let sub = sub.map(String::as_str).unwrap_or("help");
 
@@ -630,7 +604,6 @@ pub fn mfa(sub: Option<&String>, flags: &HashMap<String, String>) -> Result<Stri
             Ok(pretty(&value))
         }
         "passkey-start" => {
-            // Mints a WebAuthn challenge. Nothing is registered until `passkey-finish`.
             let value = client::call_json(
                 &origin,
                 "/user.v1.UserAuthService/StartPasskeyRegistration",
@@ -682,7 +655,6 @@ pub fn mfa(sub: Option<&String>, flags: &HashMap<String, String>) -> Result<Stri
 
 /// `cue join <session_id>` — subscribe to a session and observe what the server
 /// sends, without posting a prompt. Used to verify session subscription and the
-/// event replay (`eventsNotifyEventsAfter`) separately from message sending.
 pub fn join(
     session_id: Option<&String>,
     flags: &HashMap<String, String>,
@@ -739,9 +711,6 @@ pub fn join(
 }
 
 /// `cue coverage` — read-only survey of the authenticated surface.
-///
-/// Only GET-like reads are issued. Every entry records the service's own answer,
-/// so an empty object is reported as an empty state rather than as a failure.
 pub fn coverage() -> Result<String, String> {
     let token = authed()?;
     let origin = base();
@@ -923,13 +892,7 @@ fn describe(value: &Value) -> Value {
 }
 
 /// Strip credential-bearing fields from any response before it is printed.
-///
-/// A reset or login response can echo a token or a recovery code list. Printing
-/// the raw object would put a live credential into scrollback and logs, so the
-/// values are replaced with their existence and byte length.
 pub fn redact(value: &Value) -> Value {
-    // Exact names seen in real responses. `sshPassword` was missed by the original
-    // list, so a suffix rule below covers the family instead of one spelling.
     const SECRET_KEYS: &[&str] = &[
         "token",
         "session_id",
@@ -953,9 +916,6 @@ pub fn redact(value: &Value) -> Value {
         "verificationcode",
     ];
 
-    // A key whose name ends with one of these carries a credential in this API even
-    // when the exact spelling is new to us. Masking is one-way, so a false positive
-    // only hides a value that was not secret.
     fn is_secret_key(key: &str) -> bool {
         let lower = key.to_ascii_lowercase();
         if SECRET_KEYS.contains(&lower.as_str()) {
@@ -994,10 +954,6 @@ pub fn redact(value: &Value) -> Value {
 }
 
 /// `cue new --text <prompt>` — start a brand-new session.
-///
-/// Measured: the service does not mint a session id for a client. The web client
-/// generates a 22-character base62 id locally and sends it in `user_message`
-/// against a session that does not exist yet; the server persists it on first use.
 pub fn new_session(
     text: Option<&String>,
     flags: &HashMap<String, String>,
@@ -1015,15 +971,11 @@ pub fn new_session(
 }
 
 /// `cue sandbox <session_id>` — report the session's sandbox state and endpoints.
-///
-/// Read-only: reads the session record and does not start or touch the sandbox.
 pub fn sandbox(session_id: Option<&String>) -> Result<String, String> {
     let session_id = session_id.ok_or("sandbox requires <session_id>")?;
     let token = authed()?;
     let origin = base();
 
-    // GetSession does not carry the sandbox block; getSessionV2 does, including the
-    // latest `sandboxUpdate` event with vncUrl / webRTCUrl.
     let detail = client::get_rest(
         &origin,
         &format!("/api/chat/getSessionV2?sessionId={session_id}"),
@@ -1073,10 +1025,6 @@ pub fn webdev(limit: Option<&String>) -> Result<String, String> {
 }
 
 /// `cue webdev-deploy --project <id> --version <id>` — publish a WebDev project.
-///
-/// Measured contract: `DeployWebDevProject` requires both `project_id` and
-/// `version_id`; `version_id` comes from `GetWebDevProject.checkpoints[]`.
-/// This publishes to the internet, so it is a separate, explicit command.
 pub fn webdev_deploy(project: Option<&String>, version: Option<&String>) -> Result<String, String> {
     let project = project.ok_or("webdev-deploy requires --project <projectId>")?;
     let version = version.ok_or(
@@ -1108,9 +1056,6 @@ pub fn webdev_detail(project: Option<&String>) -> Result<String, String> {
 }
 
 /// `cue telecom` — read the telecom surface (countries, rates, free-phone settings).
-///
-/// Read-only. Phone-number provisioning is a separate, state-changing operation
-/// and is deliberately not part of this command.
 pub fn telecom() -> Result<String, String> {
     let token = authed()?;
     let origin = base();
